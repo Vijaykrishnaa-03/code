@@ -1,0 +1,386 @@
+=================== profile.php ===================
+<?php
+session_start();
+require 'config/db.php';
+
+if (!isset($_SESSION['user_id'])) {
+    header('Location: login.php');
+    exit;
+}
+
+$user_id = $_SESSION['user_id'];
+$errors = array();
+$success = '';
+
+$stmt = $pdo->prepare('SELECT full_name, email, password_hash, created_at FROM users WHERE id = ?');
+$stmt->execute(array($user_id));
+$user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (isset($_POST['save_name'])) {
+        $name = isset($_POST['full_name']) ? trim($_POST['full_name']) : '';
+        if ($name === '') {
+            $errors[] = 'Full name is required.';
+        } else {
+            $stmt = $pdo->prepare('UPDATE users SET full_name = ? WHERE id = ?');
+            $stmt->execute(array($name, $user_id));
+            $_SESSION['full_name'] = $name;
+            $user['full_name'] = $name;
+            $success = 'Name updated.';
+        }
+    }
+    if (isset($_POST['save_password'])) {
+        $current = isset($_POST['current_password']) ? $_POST['current_password'] : '';
+        $new = isset($_POST['new_password']) ? $_POST['new_password'] : '';
+        $confirm = isset($_POST['confirm_password']) ? $_POST['confirm_password'] : '';
+
+        if (!password_verify($current, $user['password_hash'])) $errors[] = 'Current password is wrong.';
+        if (strlen($new) < 8) $errors[] = 'New password must be at least 8 characters.';
+        if ($new !== $confirm) $errors[] = 'New passwords do not match.';
+
+        if (!$errors) {
+            $hash = password_hash($new, PASSWORD_DEFAULT);
+            $stmt = $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+            $stmt->execute(array($hash, $user_id));
+            $user['password_hash'] = $hash;
+            $success = 'Password changed.';
+        }
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile - Budget Tracker</title>
+  <style>
+    body { display: block; min-height: 0; background: #f4f6f9; font-family: Arial, sans-serif; margin: 0; }
+    .sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 200px; background: #1f2937; padding: 20px 0; }
+    .sidebar h3 { color: #fff; margin: 0 0 16px; padding: 0 20px; font-size: 18px; }
+    .sidebar a { display: block; color: #cbd5e1; padding: 10px 20px; text-decoration: none; font-size: 14px; }
+    .sidebar a:hover { background: #374151; color: #fff; }
+    .sidebar a.active { background: #0d6efd; color: #fff; }
+    .main { margin-left: 200px; padding: 24px; max-width: 1100px; }
+    .box { background: #fff; border: 1px solid #6b7280; border-radius: 8px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .head { display: flex; align-items: center; gap: 16px; }
+    .avatar { width: 64px; height: 64px; border-radius: 50%; background: #1d4ed8; color: #fff; font-size: 28px; font-weight: bold; text-align: center; line-height: 64px; }
+    .cols { display: flex; gap: 16px; }
+    .cols .box { flex: 1; margin-top: 0; }
+    .error { background: #f8d7da; color: #842029; padding: 8px; border-radius: 4px; margin: 8px 0; }
+    .success { background: #d1e7dd; color: #0f5132; padding: 8px; border-radius: 4px; margin: 8px 0; }
+    label { display: block; margin-top: 12px; font-size: 14px; }
+    input { padding: 8px; width: 100%; box-sizing: border-box; }
+    button { margin-top: 16px; padding: 14px 16px; width: 100%; font-size: 16px; font-weight: bold; cursor: pointer; background: #1d4ed8; color: #fff; border: 0; border-radius: 6px; }
+    button:hover { background: #1e40af; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h3>Budget Tracker</h3>
+    <a href="dashboard.php">Dashboard</a>
+    <a href="expenses.php">Expenses</a>
+    <a href="income.php">Income</a>
+    <a href="budgets.php">Budgets</a>
+    <a href="categories.php">Categories</a>
+    <a href="reports.php">Reports</a>
+    <a href="profile.php" class="active">Profile</a>
+    <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
+      <a href="admin.php">Admin</a>
+    <?php endif; ?>
+    <a href="logout.php">Logout</a>
+  </div>
+
+  <div class="main">
+    <h2>My Profile</h2>
+    <?php foreach ($errors as $e): ?>
+      <div class="error"><?php echo htmlspecialchars($e); ?></div>
+    <?php endforeach; ?>
+    <?php if ($success !== ''): ?>
+      <div class="success"><?php echo htmlspecialchars($success); ?></div>
+    <?php endif; ?>
+
+    <div class="box head">
+      <div class="avatar"><?php echo htmlspecialchars(strtoupper(substr($user['full_name'], 0, 1))); ?></div>
+      <div>
+        <div style="font-size:20px;font-weight:bold;"><?php echo htmlspecialchars($user['full_name']); ?></div>
+        <div style="color:#555;margin-top:4px;"><?php echo htmlspecialchars($user['email']); ?></div>
+        <div style="color:#555;margin-top:4px;font-size:13px;">Member since: <?php echo htmlspecialchars($user['created_at']); ?></div>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="box">
+        <h3>Change Name</h3>
+        <form method="POST">
+          <label>Full Name</label>
+          <input type="text" name="full_name" value="<?php echo htmlspecialchars($user['full_name']); ?>">
+          <button type="submit" name="save_name">Save Name</button>
+        </form>
+      </div>
+
+      <div class="box">
+        <h3>Change Password</h3>
+        <form method="POST">
+          <label>Current Password</label>
+          <input type="password" name="current_password">
+          <label>New Password</label>
+          <input type="password" name="new_password">
+          <label>Confirm New Password</label>
+          <input type="password" name="confirm_password">
+          <button type="submit" name="save_password">Change Password</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+
+
+=================== reports.php ===================
+<?php
+session_start();
+require 'config/db.php';
+
+if (!isset($_SESSION['user_id'])) {
+    header('Location: login.php');
+    exit;
+}
+
+$user_id = $_SESSION['user_id'];
+$month = isset($_GET['month']) ? $_GET['month'] : date('Y-m');
+
+$sql = "SELECT c.name AS category_name, COALESCE(b.amount, 0) AS budget, COALESCE(SUM(e.amount), 0) AS spent FROM categories c LEFT JOIN expenses e ON e.category_id = c.id AND e.user_id = ? AND DATE_FORMAT(e.expense_date, '%Y-%m') = ? LEFT JOIN budgets b ON b.category_id = c.id AND b.user_id = ? AND b.month_year = ? WHERE c.type = 'expense' AND (c.user_id = ? OR c.is_default = 1) GROUP BY c.id, c.name, b.amount HAVING spent > 0 OR budget > 0 ORDER BY spent DESC";
+$stmt = $pdo->prepare($sql);
+$stmt->execute(array($user_id, $month, $user_id, $month, $user_id));
+$rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$total_budget = 0;
+$total_spent = 0;
+foreach ($rows as $r) {
+    $total_budget += $r['budget'];
+    $total_spent += $r['spent'];
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reports - Budget Tracker</title>
+  <style>
+    body { display: block; min-height: 0; background: #f4f6f9; font-family: Arial, sans-serif; margin: 0; }
+    .sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 200px; background: #1f2937; padding: 20px 0; }
+    .sidebar h3 { color: #fff; margin: 0 0 16px; padding: 0 20px; font-size: 18px; }
+    .sidebar a { display: block; color: #cbd5e1; padding: 10px 20px; text-decoration: none; font-size: 14px; }
+    .sidebar a:hover { background: #374151; color: #fff; }
+    .sidebar a.active { background: #0d6efd; color: #fff; }
+    .main { margin-left: 200px; padding: 24px; max-width: 1100px; }
+    .box { background: #fff; border: 1px solid #6b7280; border-radius: 8px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    label { display: block; margin-top: 12px; font-size: 14px; }
+    input { padding: 8px; width: 100%; box-sizing: border-box; }
+    button { margin-top: 16px; padding: 14px 16px; width: 100%; font-size: 16px; font-weight: bold; cursor: pointer; background: #1d4ed8; color: #fff; border: 0; border-radius: 6px; }
+    button:hover { background: #1e40af; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th { background: #f0f4f8; }
+    .over { color: #dc3545; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h3>Budget Tracker</h3>
+    <a href="dashboard.php">Dashboard</a>
+    <a href="expenses.php">Expenses</a>
+    <a href="income.php">Income</a>
+    <a href="budgets.php">Budgets</a>
+    <a href="categories.php">Categories</a>
+    <a href="reports.php" class="active">Reports</a>
+    <a href="profile.php">Profile</a>
+    <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
+      <a href="admin.php">Admin</a>
+    <?php endif; ?>
+    <a href="logout.php">Logout</a>
+  </div>
+
+  <div class="main">
+    <h2>Reports</h2>
+
+    <div class="box">
+      <form method="GET">
+        <label>Month</label>
+        <input type="month" name="month" value="<?php echo htmlspecialchars($month); ?>">
+        <button type="submit">Show Report</button>
+      </form>
+    </div>
+
+    <?php
+      $max = 0;
+      foreach ($rows as $r) {
+          if ($r['budget'] > $max) $max = $r['budget'];
+          if ($r['spent'] > $max) $max = $r['spent'];
+      }
+    ?>
+
+    <div class="box">
+      <h3>Category-wise report for <?php echo htmlspecialchars($month); ?></h3>
+      <p style="font-size:13px;">
+        <span style="background:#0d6efd;padding:0 8px;">&nbsp;</span> Budget (100%)
+        <span style="background:#198754;padding:0 8px;margin-left:12px;">&nbsp;</span> Spent
+        <span style="background:#dc3545;padding:0 8px;margin-left:12px;">&nbsp;</span> Over budget
+      </p>
+
+      <div style="display:flex;align-items:flex-end;gap:24px;overflow-x:auto;padding-top:10px;border-bottom:1px solid #999;">
+        <?php foreach ($rows as $r): ?>
+          <?php
+            $bh = $max > 0 ? round(($r['budget'] / $max) * 200) : 0;
+            $sh = $max > 0 ? round(($r['spent'] / $max) * 200) : 0;
+            $scolor = ($r['spent'] > $r['budget'] && $r['budget'] > 0) ? '#dc3545' : '#198754';
+            $pct = $r['budget'] > 0 ? round(($r['spent'] / $r['budget']) * 100) : 0;
+            $blabel = $r['budget'] > 0 ? '100%' : '0%';
+          ?>
+          <div style="text-align:center;min-width:90px;">
+            <div style="display:flex;align-items:flex-end;justify-content:center;gap:4px;height:220px;">
+              <div style="width:40px;height:<?php echo $bh; ?>px;min-height:16px;background:#0d6efd;color:#fff;font-size:11px;box-sizing:border-box;"><?php echo $blabel; ?></div>
+              <div style="width:40px;height:<?php echo $sh; ?>px;min-height:16px;background:<?php echo $scolor; ?>;color:#fff;font-size:11px;box-sizing:border-box;"><?php echo $pct; ?>%</div>
+            </div>
+            <div style="font-size:12px;margin:6px 0;word-wrap:break-word;max-width:90px;"><?php echo htmlspecialchars($r['category_name']); ?></div>
+          </div>
+        <?php endforeach; ?>
+      </div>
+
+      <table>
+        <tr>
+          <th>Category</th>
+          <th>Budget (Rs.)</th>
+          <th>Spent (Rs.)</th>
+          <th>Remaining (Rs.)</th>
+        </tr>
+        <?php foreach ($rows as $r): ?>
+          <?php $left = $r['budget'] - $r['spent']; ?>
+          <tr>
+            <td><?php echo htmlspecialchars($r['category_name']); ?></td>
+            <td><?php echo number_format($r['budget'], 2); ?></td>
+            <td><?php echo number_format($r['spent'], 2); ?></td>
+            <td class="<?php echo $left < 0 ? 'over' : ''; ?>"><?php echo number_format($left, 2); ?></td>
+          </tr>
+        <?php endforeach; ?>
+        <tr>
+          <th>Total</th>
+          <th><?php echo number_format($total_budget, 2); ?></th>
+          <th><?php echo number_format($total_spent, 2); ?></th>
+          <th><?php echo number_format($total_budget - $total_spent, 2); ?></th>
+        </tr>
+      </table>
+    </div>
+  </div>
+</body>
+</html>
+
+
+=================== admin.php ===================
+<?php
+session_start();
+require 'config/db.php';
+
+if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+    header('Location: dashboard.php');
+    exit;
+}
+
+$my_id = $_SESSION['user_id'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_user'])) {
+    $id = (int) $_POST['id'];
+    if ($id !== (int) $my_id) {
+        $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
+        $stmt->execute(array($id));
+    }
+    header('Location: admin.php');
+    exit;
+}
+
+$stmt = $pdo->query('SELECT id, full_name, email, role, created_at FROM users ORDER BY id');
+$users = $stmt->fetchAll(PDO::FETCH_ASSOC);
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin - Budget Tracker</title>
+  <style>
+    body { display: block; min-height: 0; background: #f4f6f9; font-family: Arial, sans-serif; margin: 0; }
+    .sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 200px; background: #1f2937; padding: 20px 0; }
+    .sidebar h3 { color: #fff; margin: 0 0 16px; padding: 0 20px; font-size: 18px; }
+    .sidebar a { display: block; color: #cbd5e1; padding: 10px 20px; text-decoration: none; font-size: 14px; }
+    .sidebar a:hover { background: #374151; color: #fff; }
+    .sidebar a.active { background: #0d6efd; color: #fff; }
+    .main { margin-left: 200px; padding: 24px; max-width: 1100px; }
+    .box { background: #fff; border: 1px solid #6b7280; border-radius: 8px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th { background: #f0f4f8; }
+    button { padding: 6px 12px; cursor: pointer; background: #dc3545; color: #fff; border: 0; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h3>Budget Tracker</h3>
+    <a href="dashboard.php">Dashboard</a>
+    <a href="expenses.php">Expenses</a>
+    <a href="income.php">Income</a>
+    <a href="budgets.php">Budgets</a>
+    <a href="categories.php">Categories</a>
+    <a href="reports.php">Reports</a>
+    <a href="profile.php">Profile</a>
+    <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
+      <a href="admin.php" class="active">Admin</a>
+    <?php endif; ?>
+    <a href="logout.php">Logout</a>
+  </div>
+
+  <div class="main">
+    <h2>Admin - Users</h2>
+    <p>Total users: <?php echo count($users); ?></p>
+
+    <div class="box">
+      <table>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Email</th>
+          <th>Role</th>
+          <th>Registered</th>
+          <th>Action</th>
+        </tr>
+        <?php foreach ($users as $u): ?>
+          <tr>
+            <td><?php echo $u['id']; ?></td>
+            <td><?php echo htmlspecialchars($u['full_name']); ?></td>
+            <td><?php echo htmlspecialchars($u['email']); ?></td>
+            <td><?php echo $u['role']; ?></td>
+            <td><?php echo $u['created_at']; ?></td>
+            <td>
+              <?php if ($u['id'] != $my_id): ?>
+                <form method="POST" onsubmit="return confirm('Delete this user and all their data?');">
+                  <input type="hidden" name="id" value="<?php echo $u['id']; ?>">
+                  <button type="submit" name="delete_user">Delete</button>
+                </form>
+              <?php else: ?>
+                (you)
+              <?php endif; ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+      </table>
+    </div>
+  </div>
+</body>
+</html>
+
+
+=================== admin_setup.sql ===================
+UPDATE users SET role = 'admin' WHERE email = 'உன் email இங்க எழுது';
+
+
